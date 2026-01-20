@@ -10,7 +10,7 @@ conda activate mineru
 cd /data_extend/qjk_workspace/thu_graduation_project/vllm_deploy || exit 1
 
 # 3. 设置 GPU
-export CUDA_VISIBLE_DEVICES=4
+export CUDA_VISIBLE_DEVICES=0
 
 mineru-openai-server \
   --engine vllm \

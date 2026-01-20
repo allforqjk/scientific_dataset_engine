@@ -27,3 +27,6 @@ Thumbs.db
 
 # 数据文件
 data/
+
+# 忽略 data-001、data-002 等目录里的所有文件
+data-*/

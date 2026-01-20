@@ -5,6 +5,7 @@ from src.llm.Qwen3Client import QwenClient
 import re
 from typing import List, Dict, Any
 from src.utils.pathUtils import get_mineru_result_paths
+from src.utils.previewUtils import normalize_html_whitespace, extract_first_n_trs, strip_code_fence
 
 
 # =========================
@@ -14,7 +15,7 @@ def find_related_segment(
     pdf_file: str,
     merged_table_data: Dict[str, Any]
 ) -> List[Dict[str, Any]]:
-    
+
     text_with_tags = extract_text_data(pdf_file)
     table_references = extract_table_reference_words(merged_table_data)
     table_references = find_paragraphs_with_table_references(
@@ -28,7 +29,28 @@ def find_related_segment(
     )
     return table_references
 
-
+# 将related_segment整合进返回结果中
+def integrate_related_segments(
+    merged_table_data: Dict[str, Any],
+    related_segments: List[Dict[str, Any]]
+) -> Dict[str, Any]:
+    table_id_to_related = {
+        str(item["id"]): item
+        for item in related_segments
+    }
+    for table in merged_table_data:
+        table_id = str(table.get("table_id", ""))
+        related = table_id_to_related.get(table_id, {})
+        # 需要是列表形式，包含段落tag和具体内容
+        tags = related.get("identified_experiment_setting_paragraph_tags", [])
+        candidate_paragraphs = related.get("candidate_experiment_setting_paragraphs", [])
+        tag_to_content = {p["tag"]: p["content"] for p in candidate_paragraphs}
+        related_segments_info = [
+            {"tag": tag, "content": tag_to_content.get(tag, "")
+            } for tag in tags
+        ]
+        table["related_experiment_setting_segments"] = related_segments_info
+    return merged_table_data
 
 # =========================
 # Text extraction
@@ -69,12 +91,13 @@ def extract_text_data(pdf_file: str) -> List[List[Dict[str, str]]]:
 # Table reference extraction
 # =========================
 
+
 def extract_table_reference_words(merged_table_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     Use LLM to extract table reference words (e.g., Table 1, Table S2) from captions.
     """
     caption_entries = []
-    for table in merged_table_data.get("merged_tables", []):
+    for table in merged_table_data:
         table_id = table.get("table_id", "")
         caption = table.get("table_caption", "")
         if caption:
@@ -100,6 +123,7 @@ def extract_table_reference_words(merged_table_data: Dict[str, Any]) -> List[Dic
 #     pattern = r'(?<!\w)' + escaped + r'(?!\w)'
 #     return bool(re.search(pattern, text))
 
+
 # 修正版本V2:
 TABLE_PREFIX_PATTERN = r'(?:Table|Tables|Tab\.|Tbl\.)'
 
@@ -115,6 +139,7 @@ ROMAN_MAP = {
     'L': 50, 'C': 100, 'D': 500, 'M': 1000
 }
 
+
 def roman_to_int(s: str) -> int:
     s = s.upper()
     total = 0
@@ -127,6 +152,7 @@ def roman_to_int(s: str) -> int:
             total += v
             prev = v
     return total
+
 
 def is_table_ref_in_text(ref_word: str, text: str) -> bool:
     """
@@ -170,7 +196,6 @@ def is_table_ref_in_text(ref_word: str, text: str) -> bool:
     return False
 
 
-
 def find_paragraphs_with_table_references(
     text_with_tags: List[List[Dict[str, str]]],
     table_references: List[Dict[str, Any]]
@@ -191,6 +216,8 @@ def find_paragraphs_with_table_references(
 # =========================
 # Candidate paragraph window
 # =========================
+
+
 def find_experiment_setting_paragraphs(
     table_references: List[Dict[str, Any]],
     text_with_tags: List[List[Dict[str, str]]],
@@ -204,7 +231,7 @@ def find_experiment_setting_paragraphs(
     for ref in table_references:
         candidate_tags = set()
         found_tags = ref.get("found_in_paragraphs", [])
-        
+
         # TODO:可选优化：只使用首次引用（更聚焦）
         if found_tags:
             found_tags = [found_tags[0]]
@@ -222,9 +249,8 @@ def find_experiment_setting_paragraphs(
         ref["candidate_experiment_setting_paragraphs"] = [
             p for p in flat if p["tag"] in candidate_tags
         ]
-        
-    # TODO：后处理，某些table可能没有出现在原文中，定位不到
-        
+
+
 # =========================
 # LLM identification
 # =========================
@@ -236,22 +262,30 @@ def identify_experiment_setting_paragraphs(
     client = QwenClient()
     table_map = {
         str(t["table_id"]): t
-        for t in merged_table_data.get("merged_tables", [])
+        for t in merged_table_data
     }
     for ref in table_references:
         table_id = str(ref.get("id", ""))
         table = table_map.get(table_id)
         if not table:
             continue
-
+        caption = table.get("table_caption", "")
+        data_preview = ""
+        if len(table.get("table_content", [])) > 0:
+            first_mineru_content = table["table_content"][0].get(
+                "mineru_content", "")
+            data_preview = extract_first_n_trs(
+                normalize_html_whitespace(
+                    strip_code_fence(first_mineru_content)),
+                n=8
+            )
         paragraphs_text = ""
         for p in ref.get("candidate_experiment_setting_paragraphs", []):
             paragraphs_text += f'Tag: {p["tag"]}\nContent: {p["content"]}\n\n'
 
         prompt = user_prompt_for_identify_experiment_setting.substitute(
             caption=table.get("table_caption", ""),
-            header=json.dumps(table.get("table_header", []), ensure_ascii=False),
-            data_preview=json.dumps(table.get("table_data", [])[:2], ensure_ascii=False),
+            data_preview=data_preview,
             paragraphs=paragraphs_text
         )
         response = client.simple_chat(
@@ -259,15 +293,14 @@ def identify_experiment_setting_paragraphs(
             user_message=prompt
         )
         result = json.loads(response)
-        ref["identified_experiment_setting_paragraph_tags"] = result.get("relevant_tags", [])
+        ref["identified_experiment_setting_paragraph_tags"] = result.get(
+            "relevant_tags", [])
     return table_references
-
 
 
 # =========================
 # Prompt definitions
 # =========================
-
 system_prompt_for_caption_extraction = '''
 You are a precise data extraction tool. Your task is to extract table identifiers (e.g., "Table 1", "Table 2") from academic table captions. 
 Always output valid JSON in the exact format requested—no explanations, no extra text.
@@ -296,18 +329,23 @@ $entries
 Output (JSON only, no markdown, no commentary):
 ''')
 
+# ========================= prompt for identifying experiment setting paragraphs =========================
+
 system_prompt_for_identify_experiment_setting = '''
 You are an expert academic assistant. Your task is to identify which paragraphs describe the experimental configuration, column definitions, or data context of a given table.
 Return only a JSON object with a key "relevant_tags" containing a list of paragraph tags.
 Do not explain, do not output anything else.
 '''
 
+
 user_prompt_for_identify_experiment_setting = Template('''
 You are given:
+
 1. A table demo consisting of:
    - Caption: $caption
-   - Header: $header
-   - First two rows of data: $data_preview
+   - Table preview: $data_preview
+     (The preview is an HTML snippet containing the first n rows of the table,
+      including the table header row(s) and a subset of data rows.)
 
 2. A list of paragraphs, each with a unique "tag" and "content".
 
@@ -319,18 +357,24 @@ Specifically, select paragraphs that describe ONE OR BOTH of the following:
 A. Experimental configuration and data generation
 - Experimental materials, sample sources, purity, and preparation,
 - Measurement instruments, calibration procedures, and operating conditions,
-- Experimental parameters (e.g., temperature, composition range, repetitions),
+- Experimental parameters (e.g., temperature, pressure, composition range, repetitions),
 - Measurement accuracy, precision, uncertainty, and data averaging.
 
-B. Definitions of table columns
-- Explicit definitions or meanings of the quantities listed in the table header,
-- Units or physical interpretations of the table columns.
+B. Definitions or explanations of table columns
+- Explicit definitions or physical meanings of the quantities listed in the table,
+- Units, symbols, abbreviations, or conventions used in the table columns,
+- Clarifications needed to correctly interpret the column headers seen in the table preview.
+
+IMPORTANT NOTES:
+- Column headers and partial data must be interpreted directly from the HTML table preview.
+- Select a paragraph only if it contains information essential for understanding
+  the meaning, units, or experimental origin of the table data.
 
 IMPORTANT EXCLUSIONS:
 Do NOT select paragraphs that:
 - Provide mathematical derivations or detailed calculation formulas,
-- Analyze or interpret the observed data,
-- Only state that results are shown in the table.
+- Analyze or interpret trends or implications of the data,
+- Merely state that results are presented in the table without adding contextual meaning.
 
 Return ONLY the tags of the selected paragraphs.
 
