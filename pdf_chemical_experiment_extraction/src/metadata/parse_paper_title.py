@@ -2,6 +2,7 @@ import json
 from string import Template
 from src.utils.pathUtils import get_mineru_result_paths
 from src.llm.Qwen3Client import QwenClient
+from src.llm.ParateraQwenClient import ParateraQwenClient
 from src.utils.formatUtils import safe_json_loads
 
 # 解析论文标题，返回包含title
@@ -14,7 +15,7 @@ from src.utils.formatUtils import safe_json_loads
 def parse_paper_title(pdf_name: str) -> dict:
     title_content = extract_title_text_from_mineru(pdf_name)
     user_prompt_filled = user_prompt.substitute(text=title_content)
-    client = QwenClient()
+    client = ParateraQwenClient()
     title_content = client.simple_chat(
         system_prompt=system_prompt,
         user_message=user_prompt_filled

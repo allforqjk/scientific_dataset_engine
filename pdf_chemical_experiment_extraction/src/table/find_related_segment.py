@@ -2,6 +2,7 @@ import os
 import json
 from string import Template
 from src.llm.Qwen3Client import QwenClient
+from src.llm.ParateraQwenClient import ParateraQwenClient
 import re
 from typing import List, Dict, Any
 from src.utils.pathUtils import get_mineru_result_paths
@@ -104,7 +105,7 @@ def extract_table_reference_words(merged_table_data: Dict[str, Any]) -> List[Dic
             caption_entries.append(f"ID: {table_id}\nCaption: {caption}")
     if not caption_entries:
         return []
-    client = QwenClient()
+    client = ParateraQwenClient()
     prompt = user_prompt_for_caption_extraction.substitute(
         entries="\n".join(caption_entries)
     )
@@ -259,7 +260,7 @@ def identify_experiment_setting_paragraphs(
     table_references: List[Dict[str, Any]],
     merged_table_data: Dict[str, Any]
 ) -> List[Dict[str, Any]]:
-    client = QwenClient()
+    client = ParateraQwenClient()
     table_map = {
         str(t["table_id"]): t
         for t in merged_table_data

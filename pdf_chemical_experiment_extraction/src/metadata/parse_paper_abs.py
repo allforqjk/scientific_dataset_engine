@@ -2,6 +2,7 @@ import json
 from string import Template
 from src.utils.pathUtils import get_mineru_result_paths
 from src.llm.Qwen3Client import QwenClient
+from src.llm.ParateraQwenClient import ParateraQwenClient
 from src.utils.formatUtils import safe_json_loads
 
 # 从PDF中分块提取结构化元数据（摘要、作者、关键词）
@@ -25,7 +26,7 @@ def parse_paper_abs(pdf_name: str) -> dict:
     target_keys = ["abstract", "authors", "keywords"]
     conversation_history = []
     iteration = 0
-    client = QwenClient()
+    client = ParateraQwenClient()
     successful_json_parsing_count = 0
 
     while iteration < max_iterations:

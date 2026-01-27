@@ -4,6 +4,7 @@ from string import Template
 from src.utils.pathUtils import get_mineru_result_paths
 from typing import List, Dict, Any
 from src.llm.Qwen3Client import QwenClient
+from src.llm.ParateraQwenClient import ParateraQwenClient
 from src.utils.formatUtils import safe_json_loads
 from src.utils.previewUtils import strip_code_fence, extract_first_n_trs, normalize_html_whitespace
 
@@ -60,7 +61,7 @@ def extract_and_merge_tables(pdf_file: str) -> List[Dict[str, Any]]:
         tables_info=table_info_text
     )
 
-    llm_client = QwenClient()
+    llm_client = ParateraQwenClient()
     llm_response = llm_client.simple_chat(
         user_message=user_prompt,
         system_prompt=system_prompt_for_table_merge,
@@ -107,21 +108,35 @@ def extract_and_merge_tables(pdf_file: str) -> List[Dict[str, Any]]:
 # ======================prompt for table merge start======================
 # system prmopt for determining whether to merge tables
 system_prompt_for_table_merge = '''
-You are a data analysis expert. Determine whether two tables represent the same table based on their titles and subtitles, focusing on semantic meaning rather than exact wording.
+You are an expert in academic table reconstruction and data analysis.
+
+Your task is to determine whether multiple extracted tables originate from the same original table, which may have been split due to pagination, layout constraints, or page breaks.
+
+Important principles:
+1. Only merge tables automatically if there is a clear continuation marker in the caption, such as "Continued", "Continued on next page", "(continued)", or similar.
+2. Do NOT merge tables solely based on similar wording or semantic similarity.
+3. If two table captions differ only in numerical parameters (e.g., pressure, temperature, concentration, sample ID), treat them as separate tables unless an explicit continuation marker exists.
+4. Consider structural, positional, and formatting cues as secondary evidence only; never override explicit numeric or experimental differences.
+5. Preserve input order and table IDs when grouping.
 '''
+
 
 # user prompt for determining whether to merge tables
 user_prompt_for_table_merge = Template('''
 You will be given a list of tables, each with a "table_id" and a "table_caption".
-Some tables were split from the same original table due to layout or pagination reasons.
+
+Some tables were originally a single table but were split due to page breaks, layout constraints, or formatting.
 
 Your task:
-- Group together tables that belong to the same original table.
-- Do NOT modify any provided table captions.
-- For each group, choose the most appropriate main title (typically the first occurring caption among them).
+- Group tables only if there is an explicit continuation marker in the caption 
+  (e.g., "Continued", "Continued on next page", "(continued)").
+- Tables with titles that differ **only in numeric values or experimental parameters** (e.g., pressure, temperature, concentration) must **NOT** be merged unless there is a continuation marker.
+- Do not modify any provided captions.
+- For each group, choose the main title as the first non-continuation caption in that group.
 - Preserve the original input order:
-    * The groups in your output must appear in the same order as the first occurrence of any table in that group in the input.
-    * Within each group, the "table_id" list must list IDs in the exact order they appeared in the input.
+    * Groups must appear in the order of the first table in each group.
+    * Table IDs within each group must follow the input order.
+
 
 Return the result strictly in the following JSON format:
 [
@@ -135,5 +150,6 @@ Return the result strictly in the following JSON format:
 Here are the tables to analyze (in order):
 $tables_info
 ''')
+
 
 # ======================prompt for table merge end======================

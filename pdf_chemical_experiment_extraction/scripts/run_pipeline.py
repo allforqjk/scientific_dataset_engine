@@ -7,6 +7,11 @@ from src.metadata.parse_metadata import parse_metadata
 from src.table.merge_paginated_tables import merge_paginated_tables
 from src.table.find_related_segment import find_related_segment, integrate_related_segments
 from src.table.analysis_table_structure import analysis_table_structure
+from src.table.fill_table_data import fill_table_data
+from src.table.merge_paginated_tables_data import merge_paginated_tables_data
+from src.dataset.enhance_data_environment import enhance_data_environment
+from src.dataset.cluster_and_extra_dataset import cluster_and_extra_dataset
+from src.dataset.enhance_experience_dataset_info import enhance_experience_dataset_info
 
 
 def generate_output_path(pdf_file: str | Path):
@@ -29,39 +34,81 @@ def run_pipeline(pdf_file: str | Path) -> None:
     #     # 解析结果失败
     #     raise RuntimeError("PDF parsing failed." + str(parse_result))
 
-    # # 3. 对文献的元数据进行处理
-    # metadata = parse_metadata(pdf_file)
-    # # 暂存结果用于调试
-    # store_data_to_debug(pdf_file, metadata, "metadata")
+    # 3. 对文献的元数据进行处理
+    metadata = parse_metadata(pdf_file)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, metadata, "metadata")
 
-    # # 4. 对表格数据进行分页合并
-    # paginated_merged_tables = merge_paginated_tables(pdf_file)
-    # # 暂存结果用于调试
-    # store_data_to_debug(pdf_file, paginated_merged_tables,
-    #                     "paginated_merged_tables")
+    # 4. 对表格数据进行分页合并
+    paginated_merged_tables = merge_paginated_tables(pdf_file)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, paginated_merged_tables,
+                        "paginated_merged_tables")
 
-    # paginated_merged_tables = get_debug_data(
-    #     pdf_file, "paginated_merged_tables")
+    paginated_merged_tables = get_debug_data(
+        pdf_file, "paginated_merged_tables")
     # # 5. 从表格的caption出发，获取表格相关的上下文信息
-    # related_segments = find_related_segment(
-    #     pdf_file, paginated_merged_tables)
-    # # 暂存结果用于调试
-    # store_data_to_debug(pdf_file, related_segments,
-    #                     "related_segments")
-    # # 将两个结果合并到一起，便于后续处理
-    # tables_with_related_segments = integrate_related_segments(
-    #     paginated_merged_tables, related_segments)
-    # store_data_to_debug(pdf_file, tables_with_related_segments,
-    #                     "tables_with_related_segments")
+    related_segments = find_related_segment(
+        pdf_file, paginated_merged_tables)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, related_segments,
+                        "related_segments")
+    # 将两个结果合并到一起，便于后续处理
+    tables_with_related_segments = integrate_related_segments(
+        paginated_merged_tables, related_segments)
+    store_data_to_debug(pdf_file, tables_with_related_segments,
+                        "tables_with_related_segments")
 
     tables_with_related_segments = get_debug_data(
         pdf_file, "tables_with_related_segments")
 
-    # # 6. 对表格进行结构化分析
+    # 6. 对表格进行结构化分析
     analyzed_tables = analysis_table_structure(
         tables_with_related_segments)
     # 暂存结果用于调试
     store_data_to_debug(pdf_file, analyzed_tables, "analyzed_tables")
+
+    analyzed_tables = get_debug_data(pdf_file, "analyzed_tables")
+
+    # 7. 对表格进行数据填充
+    filled_tables = fill_table_data(analyzed_tables)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, filled_tables, "filled_tables")
+
+    filled_tables = get_debug_data(pdf_file, "filled_tables")
+
+    # 8. 将表格数据融合在一起，行程最终的数据集，并且剔除掉一些不需要的中间数据【影响人工审核】
+    merged_tables_data = merge_paginated_tables_data(filled_tables)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, merged_tables_data, "merged_tables_data")
+
+    merged_tables_data = get_debug_data(pdf_file, "merged_tables_data")
+
+    # ================ table 阶段处理完成 ===================
+
+    #  9. 从上下文和caption中抽取相关的实验条件和对表头的补充信息
+    environment_enhanced_datasets = enhance_data_environment(
+        merged_tables_data)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, environment_enhanced_datasets,
+                        "environment_enhanced_datasets")
+    
+    # 10. 对数据集进行处理
+    clustered_data = cluster_and_extra_dataset(
+        environment_enhanced_datasets)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, clustered_data, "clustered_data")
+    
+    clustered_data = get_debug_data(pdf_file, "clustered_data")
+    # 11. 对数据集进行再次的补充和完善
+    final_datasets = enhance_experience_dataset_info(
+        clustered_data)
+    # 暂存结果用于调试
+    store_data_to_debug(pdf_file, final_datasets, "final_datasets")
+
+    # 输出处理结束
+    print("Pipeline processing completed for:", pdf_file)
+    return []
 
 
 def main() -> None:

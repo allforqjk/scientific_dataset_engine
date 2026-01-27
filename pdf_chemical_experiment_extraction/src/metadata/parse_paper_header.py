@@ -2,6 +2,7 @@ import json
 from string import Template
 from src.utils.pathUtils import get_mineru_result_paths
 from src.llm.Qwen3Client import QwenClient
+from src.llm.ParateraQwenClient import ParateraQwenClient
 from src.utils.formatUtils import safe_json_loads
 
 # 解析论文头部信息，返回包含doi, pubName, pubDate, pubVolume, pubPage的字典
@@ -19,7 +20,7 @@ def parse_paper_header(pdf_name: str) -> dict:
     header_content = extract_header_text_from_mineru(pdf_name)
     user_prompt_filled = user_prompt.substitute(
         prepare_header_data=header_content)
-    client = QwenClient()
+    client = ParateraQwenClient()
     header_content = client.simple_chat(
         system_prompt=system_prompt,
         user_message=user_prompt_filled
